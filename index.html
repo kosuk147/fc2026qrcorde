@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>入場管理システム</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #22263a;
+    --border: #2e3348;
+    --accent: #6c63ff;
+    --accent-light: #8b85ff;
+    --ok: #22c97e;
+    --ok-bg: #0d2e1e;
+    --ng: #ff5c5c;
+    --ng-bg: #2e0d0d;
+    --text: #e8e8f0;
+    --muted: #7a7d99;
+    --mono: 'Courier New', monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Hiragino Kaku Gothic Pro', 'Meiryo', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  header h1 {
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    color: var(--text);
+  }
+  .badge {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 20px;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+  }
+  .main {
+    flex: 1;
+    padding: 24px;
+    max-width: 900px;
+    margin: 0 auto;
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+  }
+  .card-title {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 16px;
+  }
+  /* バーコード入力欄 */
+  .scan-area {
+    grid-column: 1 / -1;
+    position: relative;
+  }
+  .scan-input-wrap {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--surface2);
+    border: 2px solid var(--accent);
+    border-radius: 10px;
+    padding: 14px 18px;
+    transition: border-color 0.2s;
+  }
+  .scan-input-wrap.inactive {
+    border-color: var(--border);
+    opacity: 0.6;
+  }
+  .scan-icon {
+    font-size: 20px;
+    color: var(--accent-light);
+    flex-shrink: 0;
+  }
+  #barcodeInput {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    font-family: var(--mono);
+    font-size: 22px;
+    color: var(--text);
+    letter-spacing: 0.15em;
+    caret-color: var(--accent);
+  }
+  #barcodeInput::placeholder { color: var(--muted); font-size: 14px; letter-spacing: normal; }
+  .scan-status {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 8px;
+    text-align: right;
+  }
+  /* 判定結果 */
+  #result-panel {
+    grid-column: 1 / -1;
+    display: none;
+    border-radius: 12px;
+    padding: 20px 24px;
+    border: 1px solid;
+    transition: all 0.3s;
+    animation: fadeIn 0.3s ease;
+  }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+  #result-panel.ok { background: var(--ok-bg); border-color: var(--ok); }
+  #result-panel.ng { background: var(--ng-bg); border-color: var(--ng); }
+  .result-inner { display: flex; align-items: center; gap: 20px; }
+  .result-mark {
+    font-size: 48px;
+    flex-shrink: 0;
+  }
+  .result-ok-text { color: var(--ok); }
+  .result-ng-text { color: var(--ng); }
+  .result-details h2 { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+  .result-details p { color: var(--muted); font-size: 14px; }
+  .result-code {
+    font-family: var(--mono);
+    font-size: 16px;
+    margin-top: 6px;
+    color: var(--text);
+    letter-spacing: 0.12em;
+  }
+  /* 統計 */
+  .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .stat-item {
+    background: var(--surface2);
+    border-radius: 8px;
+    padding: 14px;
+    text-align: center;
+  }
+  .stat-num {
+    font-size: 28px;
+    font-weight: 700;
+    font-family: var(--mono);
+    color: var(--text);
+  }
+  .stat-num.ok-color { color: var(--ok); }
+  .stat-num.ng-color { color: var(--ng); }
+  .stat-label { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .date-display {
+    font-size: 13px;
+    color: var(--muted);
+    text-align: center;
+    margin-bottom: 12px;
+    font-family: var(--mono);
+  }
+  /* ログ */
+  .log-area { grid-column: 1 / -1; }
+  .log-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+  .log-list {
+    max-height: 280px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .log-item {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+    gap: 12px;
+    align-items: center;
+    padding: 10px 14px;
+    background: var(--surface2);
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  .log-badge {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 4px;
+    letter-spacing: 0.05em;
+  }
+  .log-badge.ok { background: var(--ok-bg); color: var(--ok); border: 1px solid var(--ok); }
+  .log-badge.ng { background: var(--ng-bg); color: var(--ng); border: 1px solid var(--ng); }
+  .log-code { font-family: var(--mono); color: var(--text); letter-spacing: 0.08em; }
+  .log-time { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+  .log-reason { color: var(--muted); font-size: 11px; text-align: right; }
+  .log-empty { color: var(--muted); font-size: 13px; text-align: center; padding: 24px; }
+  /* ボタン */
+  .btn {
+    padding: 8px 16px;
+    border-radius: 7px;
+    border: none;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    letter-spacing: 0.03em;
+    transition: opacity 0.15s;
+  }
+  .btn:hover { opacity: 0.8; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-ghost { background: var(--surface2); color: var(--muted); border: 1px solid var(--border); }
+  .btn-ok { background: #166534; color: #4ade80; border: 1px solid #166534; }
+  /* GAS連携パネル */
+  .gas-section { grid-column: 1 / -1; }
+  .input-row { display: flex; gap: 8px; margin-bottom: 10px; }
+  .text-input {
+    flex: 1;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 8px 12px;
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+    font-family: var(--mono);
+  }
+  .text-input:focus { border-color: var(--accent); }
+  .status-bar {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 6px;
+    min-height: 18px;
+  }
+  .status-bar.s-ok { color: var(--ok); }
+  .status-bar.s-ng { color: var(--ng); }
+  .divider { grid-column: 1 / -1; height: 1px; background: var(--border); }
+  .section-label {
+    grid-column: 1 / -1;
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--border);
+  }
+  footer {
+    text-align: center;
+    padding: 12px;
+    font-size: 11px;
+    color: var(--muted);
+    border-top: 1px solid var(--border);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <span style="font-size:22px">🎫</span>
+  <h1>入場管理システム</h1>
+  <span class="badge">OFFLINE OK</span>
+</header>
+
+<div class="main">
+
+  <!-- スキャンエリア -->
+  <div class="card scan-area" id="scanCard">
+    <div class="card-title">バーコードスキャン</div>
+    <div class="scan-input-wrap" id="scanWrap">
+      <span class="scan-icon">▐▌</span>
+      <input type="text" id="barcodeInput" placeholder="バーコードをスキャンしてください" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="scan-status" id="scanStatus">●&nbsp;スタンバイ中 — バーコードリーダーで読み取るとここに表示されます</div>
+  </div>
+
+  <!-- 判定結果 -->
+  <div id="result-panel">
+    <div class="result-inner">
+      <div class="result-mark" id="resultMark">✓</div>
+      <div class="result-details">
+        <h2 id="resultText">入場OK</h2>
+        <p id="resultReason">本日初回スキャン</p>
+        <div class="result-code" id="resultCode"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 本日の統計 -->
+  <div class="card">
+    <div class="card-title">本日の統計</div>
+    <div class="date-display" id="dateDisplay"></div>
+    <div class="stats-grid">
+      <div class="stat-item">
+        <div class="stat-num ok-color" id="statOK">0</div>
+        <div class="stat-label">OK（入場）</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-num ng-color" id="statNG">0</div>
+        <div class="stat-label">NG（重複・エラー）</div>
+      </div>
+      <div class="stat-item" style="grid-column:1/-1">
+        <div class="stat-num" id="statTotal">0</div>
+        <div class="stat-label">スキャン合計</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Google Sheets連携 -->
+  <div class="card">
+    <div class="card-title">Google スプレッドシート連携</div>
+    <div class="input-row">
+      <input type="text" class="text-input" id="gasUrl" placeholder="GAS WebアプリURL を貼り付け">
+      <button class="btn btn-ghost" onclick="testGAS()">接続テスト</button>
+    </div>
+    <div class="status-bar" id="gasStatus">未設定 — URLを入力して接続テストしてください</div>
+    <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="btn btn-ghost" onclick="exportCSV()">📥 CSVダウンロード</button>
+      <button class="btn btn-ghost" onclick="syncPending()">☁️ 未送信データを同期</button>
+    </div>
+    <div class="status-bar" id="syncStatus"></div>
+  </div>
+
+  <!-- ログ -->
+  <div class="card log-area">
+    <div class="log-header">
+      <span class="card-title" style="margin-bottom:0">スキャン履歴（本日）</span>
+      <button class="btn btn-ghost" onclick="clearLog()" style="font-size:11px;padding:4px 10px;">クリア</button>
+    </div>
+    <div class="log-list" id="logList">
+      <div class="log-empty">まだスキャン記録がありません</div>
+    </div>
+  </div>
+
+</div>
+
+<footer>データはブラウザ内に保存されます。CSVエクスポートでバックアップを取ってください。</footer>
+
+<script>
+const DB_KEY = 'scan_records_v1';
+const GAS_KEY = 'gas_url_v1';
+
+function getToday() {
+  return new Date().toLocaleDateString('ja-JP', { year:'numeric', month:'2-digit', day:'2-digit' }).replace(/\//g, '-');
+}
+function getNow() {
+  return new Date().toLocaleString('ja-JP', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+}
+function getNowFull() {
+  return new Date().toLocaleString('ja-JP');
+}
+
+function loadRecords() {
+  try { return JSON.parse(localStorage.getItem(DB_KEY) || '[]'); } catch { return []; }
+}
+function saveRecords(recs) {
+  localStorage.setItem(DB_KEY, JSON.stringify(recs));
+}
+
+// 本日のレコードのみ
+function todayRecords() {
+  const t = getToday();
+  return loadRecords().filter(r => r.date === t);
+}
+
+function updateStats() {
+  const recs = todayRecords();
+  const ok = recs.filter(r => r.result === 'OK').length;
+  const ng = recs.filter(r => r.result === 'NG').length;
+  document.getElementById('statOK').textContent = ok;
+  document.getElementById('statNG').textContent = ng;
+  document.getElementById('statTotal').textContent = recs.length;
+  const d = new Date();
+  document.getElementById('dateDisplay').textContent =
+    d.toLocaleDateString('ja-JP', {year:'numeric',month:'long',day:'numeric',weekday:'short'});
+}
+
+function renderLog() {
+  const recs = todayRecords().slice().reverse();
+  const el = document.getElementById('logList');
+  if (recs.length === 0) {
+    el.innerHTML = '<div class="log-empty">まだスキャン記録がありません</div>';
+    return;
+  }
+  el.innerHTML = recs.map(r => `
+    <div class="log-item">
+      <span class="log-badge ${r.result.toLowerCase()}">${r.result}</span>
+      <span class="log-code">${r.barcode}</span>
+      <span class="log-time">${r.time}</span>
+      <span class="log-reason">${r.reason}</span>
+    </div>
+  `).join('');
+}
+
+function showResult(ok, barcode, reason) {
+  const panel = document.getElementById('result-panel');
+  panel.style.display = 'block';
+
+  // ok=null は通信エラー
+  if (ok === null) {
+    panel.className = 'ng';
+    document.getElementById('resultMark').textContent = '!';
+    document.getElementById('resultText').textContent = '通信エラー';
+    document.getElementById('resultText').className = 'result-ng-text';
+  } else {
+    panel.className = ok ? 'ok' : 'ng';
+    document.getElementById('resultMark').textContent = ok ? '✓' : '✕';
+    document.getElementById('resultText').textContent = ok ? '入場OK' : '入場NG';
+    document.getElementById('resultText').className = ok ? 'result-ok-text' : 'result-ng-text';
+  }
+  document.getElementById('resultReason').textContent = reason;
+  document.getElementById('resultCode').textContent = barcode;
+
+  // 3秒後に薄く
+  clearTimeout(window._resultTimer);
+  window._resultTimer = setTimeout(() => {
+    panel.style.opacity = '0.5';
+  }, 3000);
+  panel.style.opacity = '1';
+}
+
+// 処理中フラグ（二重スキャン防止）
+let isProcessing = false;
+
+async function processBarcode(code) {
+  if (!code.trim() || isProcessing) return;
+  isProcessing = true;
+
+  const url = getGASUrl();
+
+  // GAS URL未設定 → ローカル判定（テスト用）
+  if (!url) {
+    const today = getToday();
+    const allRecs = loadRecords();
+    const alreadyScanned = allRecs.filter(r => r.date === today).find(r => r.barcode === code && r.result === 'OK');
+    const result = alreadyScanned ? 'NG' : 'OK';
+    const reason = alreadyScanned ? `本日 ${alreadyScanned.time} に入場済み（ローカル判定）` : '本日初回スキャン（ローカル判定）';
+    const rec = { date: today, time: getNow(), datetime: getNowFull(), barcode: code, result, reason, synced: false };
+    allRecs.push(rec);
+    saveRecords(allRecs);
+    showResult(result === 'OK', code, reason);
+    updateStats();
+    renderLog();
+    document.getElementById('scanStatus').textContent = `最終スキャン: ${getNow()} — ${code} → ${result}`;
+    isProcessing = false;
+    return;
+  }
+
+  // GAS URL設定済み → GASのレスポンスを待って判定・表示
+  document.getElementById('scanStatus').textContent = `送信中... ${code}`;
+  try {
+    const response = await fetch(`${url}?barcode=${encodeURIComponent(code)}`);
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const data = await response.json();
+
+    if (data.success) {
+      const result = data.judgment;
+      const reason = data.message || (result === 'OK' ? '本日初回スキャン' : '本日入場済み');
+      const rec = {
+        date: getToday(), time: getNow(), datetime: data.datetime || getNowFull(),
+        barcode: code, result, reason, synced: true
+      };
+      const allRecs = loadRecords();
+      allRecs.push(rec);
+      saveRecords(allRecs);
+      showResult(result === 'OK', code, reason);
+      updateStats();
+      renderLog();
+      document.getElementById('scanStatus').textContent = `最終スキャン: ${getNow()} — ${code} → ${result}`;
+    } else {
+      throw new Error(data.error || '不明なエラー');
+    }
+  } catch(e) {
+    // ネットワークエラー時はエラー表示のみ（誤ったOK/NGを出さない）
+    showResult(null, code, `通信エラー: ${e.message}`);
+    document.getElementById('scanStatus').textContent = `通信エラー — ネットワークを確認してください`;
+  }
+
+  isProcessing = false;
+}
+
+// --- GAS連携 ---
+function getGASUrl() {
+  return document.getElementById('gasUrl').value.trim() || localStorage.getItem(GAS_KEY) || '';
+}
+
+async function sendToGAS(rec) {
+  // ※ processBarcode内でGAS連携済みのため、未送信データの再送用に保持
+  const url = getGASUrl();
+  if (!url) return;
+  try {
+    await fetch(url, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(rec)
+    });
+    const allRecs = loadRecords();
+    const idx = allRecs.findLastIndex(r => r.datetime === rec.datetime && r.barcode === rec.barcode);
+    if (idx !== -1) { allRecs[idx].synced = true; saveRecords(allRecs); }
+  } catch(e) {}
+}
+
+async function testGAS() {
+  const url = document.getElementById('gasUrl').value.trim();
+  if (!url) { setGasStatus('URLを入力してください', false); return; }
+  localStorage.setItem(GAS_KEY, url);
+  setGasStatus('接続確認中...', null);
+  try {
+    await fetch(url + '?test=1', { method: 'GET', mode: 'no-cors' });
+    setGasStatus('✓ URLを保存しました（接続はスキャン時に確認できます）', true);
+  } catch(e) {
+    setGasStatus('✗ 接続エラー。URLを確認してください。', false);
+  }
+}
+
+function setGasStatus(msg, ok) {
+  const el = document.getElementById('gasStatus');
+  el.textContent = msg;
+  el.className = 'status-bar' + (ok === true ? ' s-ok' : ok === false ? ' s-ng' : '');
+}
+
+async function syncPending() {
+  const url = getGASUrl();
+  if (!url) { document.getElementById('syncStatus').textContent = 'GAS URLが設定されていません'; return; }
+  const allRecs = loadRecords();
+  const pending = allRecs.filter(r => !r.synced);
+  if (pending.length === 0) { document.getElementById('syncStatus').textContent = '未送信データはありません'; return; }
+  document.getElementById('syncStatus').textContent = `${pending.length}件を送信中...`;
+  let ok = 0;
+  for (const rec of pending) {
+    try {
+      await fetch(url, {
+        method: 'POST', mode: 'no-cors',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(rec)
+      });
+      const idx = allRecs.findIndex(r => r.datetime === rec.datetime && r.barcode === rec.barcode);
+      if (idx !== -1) allRecs[idx].synced = true;
+      ok++;
+    } catch {}
+  }
+  saveRecords(allRecs);
+  document.getElementById('syncStatus').textContent = `✓ ${ok}件 送信完了`;
+}
+
+function exportCSV() {
+  const recs = loadRecords();
+  if (recs.length === 0) { alert('データがありません'); return; }
+  const header = '日付,時刻,読み取りデータ,判定,理由,送信済み\n';
+  const rows = recs.map(r =>
+    `${r.date},${r.time},"${r.barcode}",${r.result},"${r.reason}",${r.synced ? '済' : '未'}`
+  ).join('\n');
+  const blob = new Blob(['\uFEFF' + header + rows], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `scan_${getToday()}.csv`;
+  a.click();
+}
+
+function clearLog() {
+  if (!confirm('本日のログをクリアしますか？（CSVにエクスポートしてから行うことをお勧めします）')) return;
+  const today = getToday();
+  const allRecs = loadRecords().filter(r => r.date !== today);
+  saveRecords(allRecs);
+  updateStats();
+  renderLog();
+  document.getElementById('result-panel').style.display = 'none';
+}
+
+// --- バーコード入力処理 ---
+const input = document.getElementById('barcodeInput');
+let buffer = '';
+let bufTimer = null;
+
+// USBバーコードリーダーはEnterで終端
+input.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const code = input.value.trim();
+    input.value = '';
+    input.blur();
+    if (code) processBarcode(code);
+    setTimeout(() => { input.value = ''; input.focus(); }, 50);
+    e.preventDefault();
+  }
+});
+
+// フォーカス維持
+document.addEventListener('click', () => input.focus());
+document.addEventListener('keydown', (e) => {
+  if (document.activeElement !== input && e.key.length === 1) {
+    input.focus();
+  }
+});
+
+// GAS URLを復元
+const savedUrl = localStorage.getItem(GAS_KEY);
+if (savedUrl) {
+  document.getElementById('gasUrl').value = savedUrl;
+  setGasStatus('✓ 前回のURL設定を復元しました', true);
+}
+
+// 初期化
+input.focus();
+updateStats();
+renderLog();
+setInterval(updateStats, 60000);
+</script>
+</body>
+</html>
